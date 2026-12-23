@@ -1,0 +1,72 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>قرية القمر</title>
+<style>
+body{margin:0;background:#132a33;color:#eef4ef;font:16px/1.6 Tahoma,sans-serif}main{max-width:46rem;margin:auto;padding:.8rem}
+button,input{font:inherit;padding:.3rem .7rem;margin:.15rem;border-radius:6px;border:1px solid #7fb8ad;background:#1d3e48;color:inherit}button{cursor:pointer}
+#ring{position:relative;height:30rem;margin:1rem 0;border:2px dashed #7fb8ad66;border-radius:50%}
+.seat{position:absolute;transform:translate(-50%,-50%);text-align:center;width:6.5rem;background:#1d3e48;border-radius:10px;padding:.2rem}
+.seat button{font-size:.75rem;padding:0 .4rem}.dead{opacity:.4}.on{outline:3px solid #ffd36b}
+.n{display:inline-block;background:#ffd36b;color:#222;border-radius:9px;min-width:1.6rem;font-weight:bold}
+.box{max-height:10rem;overflow:auto;border:1px solid #7fb8ad66;border-radius:8px;padding:.4rem}
+body{background:#7fb56a;color:#1d2a1a;transition:background 1s}body.night{background:#0b1026;color:#e8ecff}
+main{background:#fff8;border-radius:12px}.night main{background:#161c3acc}
+#ring{background:#d3ad72;border-color:#8a6236}.night #ring{background:#2a2438}
+#ring:before{content:'🔥';position:absolute;top:50%;left:50%;translate:-50% -50%;font-size:3rem}
+.seat{color:#eef4ef}#bar{height:8px;background:#0004;border-radius:4px}#fill{height:100%;width:0;background:#e8772e;border-radius:4px}
+</style>
+<main><h1>قرية القمر</h1>
+<div id="login"><input id="name" placeholder="اسمك"><button id="join">ادخل</button><br><input id="pw" type="password" placeholder="كلمة سر الأدمن"><button id="adm">دخول الأدمن</button></div>
+<button id="voice" hidden>🎙 شغّل الصوت</button><span id="micst"></span><div id="status"></div><div id="bar"><div id="fill"></div></div><div id="top"></div><div id="ring" hidden></div>
+<div id="chats" hidden><div class="box" id="c"></div><input id="m" placeholder="رسالة للقرية"><button id="send">أرسل</button>
+<div id="wolves"><div class="box" id="wc"></div><input id="wm" placeholder="همس الذئاب"><button id="wsend">أرسل للذئاب</button></div></div></main>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const s=io(),$=i=>document.getElementById(i),esc=t=>String(t).replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
+let pw='',S,end=0,sec=60;
+$('join').onclick=()=>s.emit('join',{name:$('name').value,token:localStorage.token});
+$('adm').onclick=()=>s.emit('admin',pw=$('pw').value);
+s.on('connect',()=>pw?s.emit('admin',pw):localStorage.token&&s.emit('join',{token:localStorage.token}));
+s.on('token',t=>localStorage.token=t);s.on('oops',m=>alert(m));
+for(const[b,i,w]of[['send','m',false],['wsend','wm',true]])$(b).onclick=()=>{s.emit('say',{m:$(i).value,w});$(i).value=''};
+const B=(k,a,label,id='')=>`<button data-k="${k}" data-a="${a}" data-id="${id}">${label}</button>`;
+document.addEventListener('click',e=>{const{k,a,id}=e.target.dataset;if(k)s.emit(k,{a,id,sec})});
+document.addEventListener('change',e=>{if(e.target.id==='sec')sec=+e.target.value});
+s.on('state',v=>{S=v;end=Date.now()+v.left*1000;const me=v.me,inn=me||v.adm;$('login').hidden=!!inn;$('ring').hidden=!inn;$('voice').hidden=!inn||!!stream;document.body.className=['night','witch'].includes(v.phase)?'night':'';sync();
+ $('status').innerHTML=`<h3>${v.phase==='lobby'?'أهل القرية حول النار، واللعبة تبدأ بإشارة المشرف':v.voting?'بدأ التصويت':v.speaker?'دور الكلام':''}</h3>`;
+ $('micst').textContent=stream?(v.mic?'ميكروفونك مفتوح':'ميكروفونك مغلق'):'';$('chats').hidden=!inn;if(!inn){$('top').innerHTML='';return}
+ const title={lobby:'غرفة الانتظار',ready:'وُزعت الأدوار',apply:'الترشح للإمارة',elect:'انتخاب الأمير',night:'الليل',witch:'دور الساحرة',day:'النهار: صوتوا',ended:'انتهت اللعبة'}[v.phase];
+ const nm=id=>esc(v.players.find(p=>p.id===id)?.name||'لا أحد');
+ let h=`<h2>${title} <span id="t"></span></h2>`;
+ if(me)h+=`<p>${esc(me.name)}، دورك: <b>${me.role||'لم يوزع بعد'}</b></p>`;
+ if(v.seen)h+=`<p>${esc(v.seen)}</p>`;
+ if(me?.alive&&v.phase==='apply')h+=B('act','apply',v.cands.includes(me.id)?'سحب ترشحي':'أترشح');
+ if(v.witch){if(v.witch.victim)h+=`<p>ضحية الذئاب: ${nm(v.witch.victim)} ${B('act','heal',v.witch.heal?'إلغاء الإحياء':'أحيِها')}</p>`}
+ if(v.adm)h+=`<p>${B('control','shuffle','اخلط الأدوار')}${B('control','next','المرحلة التالية')}${B('control','stop','أوقف الوقت')}${B('control','vote','ابدأ التصويت')}${B('control','reset','لعبة جديدة')} ثوانٍ: <input id="sec" type="number" value="${sec}" style="width:5rem"></p>`;
+ $('top').innerHTML=h+v.log.map(l=>`<div>${esc(l)}</div>`).join('');
+ $('ring').innerHTML=v.players.map((p,i)=>{const a=2*Math.PI*i/v.players.length;let b='';
+  if(me?.alive&&p.alive){const f=v.phase;
+   if((f==='day'&&v.voting)||(f==='elect'&&v.voting&&!v.cands.includes(me.id)&&v.cands.includes(p.id))||(f==='night'&&me.role==='ذئب'&&!p.role))b+=B('act','vote',v.mine===p.id?'✔ صوتك':'صوّت',p.id);
+   if(f==='night'&&me.role==='العرافة'&&!v.seen&&p.id!==me.id)b+=B('act','see','اكشف',p.id);
+   if(v.guard&&v.guard.last!==p.id)b+=B('act','guard',v.guard.now===p.id?'🛡 محمي':'احمِ',p.id);
+   if(v.witch?.canPoison)b+=B('act','poison',v.witch.poison===p.id?'إلغاء السم':'سمّم',p.id)}
+  if(v.adm)b+=B('control','time','⏱',p.id)+B('control','kick','✖',p.id);
+  return `<div class="seat ${p.alive?'':'dead'} ${v.speaker===p.id?'on':''}" style="left:${50+43*Math.sin(a)}%;top:${50+43*Math.cos(a)}%">${v.count[p.id]?`<span class="n">${v.count[p.id]}</span><br>`:''}${v.mayor===p.id?'👑 ':''}${v.cands.includes(p.id)&&v.phase!=='day'?'✋ ':''}${esc(p.name)}<br><small>${p.role||''}</small><br>${b}</div>`}).join('');
+ const lines=l=>l.map(x=>`<div><b>${esc(x.n)}:</b> ${esc(x.m)}</div>`).join('');
+ $('c').innerHTML=lines(v.chat);$('wolves').hidden=!v.wchat;$('wc').innerHTML=lines(v.wchat||[])});
+setInterval(()=>{if(S)$('fill').style.width=S.speaker?Math.max(0,(end-Date.now())/10/S.total)+'%':'0';const t=$('t');if(!t)return;const l=Math.ceil((end-Date.now())/1000);t.textContent=S.speaker&&l>0?`(${S.players.find(p=>p.id===S.speaker)?.name}: ${l} ث)`:''},500);
+let stream,ice=[];const peers={};
+$('voice').onclick=async()=>{try{ice=await(await fetch('/ice')).json();stream=await navigator.mediaDevices.getUserMedia({audio:true});$('voice').hidden=true;s.emit('voice')}catch(e){alert('تعذر فتح الميكروفون')}};
+s.on('disconnect',()=>Object.keys(peers).forEach(drop));
+s.on('connect',()=>stream&&setTimeout(()=>s.emit('voice'),500));
+function drop(id){peers[id]?.pc.close();peers[id]?.au.remove();delete peers[id]}
+function make(id){drop(id);const pc=new RTCPeerConnection({iceServers:ice}),au=new Audio();au.autoplay=true;document.body.append(au);
+ stream.getTracks().forEach(t=>pc.addTrack(t,stream));pc.ontrack=e=>{au.srcObject=e.streams[0];au.play().catch(()=>{})};
+ pc.onicecandidate=e=>e.candidate&&s.emit('rtc',{to:id,data:{c:e.candidate}});return peers[id]={pc,au,q:Promise.resolve()}}
+function sync(){if(!stream)return;stream.getTracks().forEach(t=>t.enabled=S.mic);
+ Object.keys(peers).forEach(id=>S.peers.includes(id)||drop(id));
+ S.peers.forEach(id=>{if(!peers[id]&&s.id<id){const p=make(id);p.q=p.q.then(async()=>{await p.pc.setLocalDescription();s.emit('rtc',{to:id,data:{d:p.pc.localDescription}})})}})}
+s.on('rtc',({from,data})=>{if(!stream||!S.peers.includes(from))return;let p=peers[from];
+ if(data.d?.type==='offer'||!p)p=make(from);
+ p.q=p.q.then(async()=>{if(data.c)return p.pc.addIceCandidate(data.c);await p.pc.setRemoteDescription(data.d);
+  if(data.d.type==='offer'){await p.pc.setLocalDescription();s.emit('rtc',{to:from,data:{d:p.pc.localDescription}})}}).catch(()=>{})});
+</script>
